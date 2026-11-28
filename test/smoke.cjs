@@ -8087,8 +8087,10 @@ check('the team-collaboration suffix tracks the agentTeam projection', () => {
   const at = injectedCss.indexOf('.dms-teamSuffix{');
   if (at === -1) throw new Error('css rule missing: .dms-teamSuffix{');
   const rule = injectedCss.slice(at, injectedCss.indexOf('}', at));
-  if (!/font-size:11px/.test(rule) || !/line-height:16px/.test(rule)) {
-    throw new Error('the suffix must use the 推理 caption metrics (11/16): ' + rule);
+  // 12px (optically equal to the 13px Latin next to it) plus the -1px baseline
+  // nudge that lands CJK and Latin ink on the same line.
+  if (!/font-size:12px/.test(rule) || !/line-height:16px/.test(rule) || !/top:-1px/.test(rule)) {
+    throw new Error('the suffix must use the 推理 caption metrics (12/16, -1px baseline): ' + rule);
   }
   const tone = injectedCss.indexOf('.dms-teamSuffix:not(.dms-labelGrad):not(.dms-labelGradHigh){');
   if (tone === -1) throw new Error('the suffix has no solid-tone rule, so it would inherit the button colour');
