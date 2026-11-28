@@ -186,7 +186,7 @@ function loadModule(opts) {
 // extension area at the bottom of the 设置 → 模型 page, where the 可选提供商 panel
 // lives — NOT `settings.models.provider-card`, which is a KEYED cell whose
 // `llm-pi-ai` key `dsh-better-reasoning-effort` already holds in this deployment.
-const SLOT_NAMES = ['conversation.input.model', 'plugins.item', 'settings.models.footer'];
+const SLOT_NAMES = ['conversation.input.model', 'plugins.item', 'plugins.bundle.config', 'settings.models.footer'];
 function makeCtx(opts) {
   const o = opts || {};
   const registrations = [];
@@ -497,7 +497,9 @@ check('apply() registers the plugins card and renders it', () => {
   if (bySlot('settings.models.footer')[0].options.id !== 'dsh-modef-providers') {
     throw new Error('the provider panel id is ' + JSON.stringify(bySlot('settings.models.footer')[0].options.id));
   }
-  if (registrations.length !== 3) throw new Error('expected 3 registrations, got ' + registrations.length);
+  // card (plugins.item, 0.1.7-rc.1) + card (plugins.bundle.config, 0.2.3 bundle page)
+  // + optional-provider panel = 4.
+  if (registrations.length !== 4) throw new Error('expected 4 registrations, got ' + registrations.length);
   const card = cardOf(registrations);
   if (!card) throw new Error('plugins.item card not registered');
   // `plugins.item` is a LIST slot: `id` is our own cell key (it must be our
@@ -8014,6 +8016,88 @@ check('the header merge mirrors the native view tabs into a capsule', () => {
   // ---- 7) disposal disconnects the observer ------------------------------
   dispose();
   if (!disconnected) throw new Error('the disposer did not disconnect the observer');
+});
+
+// 4g. 「协作」 on the model trigger mirrors the Session's Agent Team mode. The
+// suffix must not exist at all when the composition serves no `agentTeam`
+// projection (older DSH, agent-team not composed): that is the state every
+// existing screenshot and reader relies on. When the projection IS served the
+// suffix takes the caption metrics (11/16, caption tone) and only gains the
+// MAX-tier gradient class while team mode is on — the model button itself keeps
+// its own click behavior, so this is a status glyph, never a second control.
+check('the team-collaboration suffix tracks the agentTeam projection', () => {
+  const triggerFor = (projection) => {
+    const made = makeCtx({
+      effort: 'high',
+      groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'deepseek-v4-flash', name: 'DeepSeek V4 Flash' }] }],
+      settingsValue: { advancedEffort: true, effortStyle: 'spray-flow', trackShape: 'capsule' }
+    });
+    loadModule().apply(made.ctx);
+    const seat = seatOf(made.registrations);
+    const injected = seat.options.inject('session-1');
+    hookState.length = 0;
+    const props = { ...injected };
+    if (projection !== undefined) props.useProjection = (key) => (key === 'agentTeam' ? projection : undefined);
+    const tree = expand(seat.component(props));
+    const trigger = findAll(tree, (p) => p.className === 'dms-trigger')[0];
+    if (!trigger) throw new Error('model trigger not found');
+    const suffix = findAll(tree, (p) => typeof p.className === 'string' && p.className.split(' ').indexOf('dms-teamSuffix') !== -1)[0];
+    return { trigger, suffix };
+  };
+
+  // No projection: the trigger is exactly what it always was.
+  const bare = triggerFor(undefined);
+  if (bare.suffix) throw new Error('the suffix rendered without an agentTeam projection');
+  if (/trigger\.aria\.team/.test(String(bare.trigger.props['aria-label']))) {
+    throw new Error('the trigger announced team state without an agentTeam projection: ' + bare.trigger.props['aria-label']);
+  }
+
+  // Off: caption tone, no gradient class, and the state is announced once.
+  const off = triggerFor({ enabled: false, tasks: [] });
+  if (!off.suffix) throw new Error('the suffix disappeared while the projection is off');
+  if (String(off.suffix.children[0]) !== 'team.label') {
+    throw new Error('the suffix must render the localized team.label string, got ' + JSON.stringify(off.suffix.children[0]));
+  }
+  if (String(off.suffix.props.className).indexOf('dms-labelGrad') !== -1) {
+    throw new Error('the suffix carries the gradient class while team mode is off');
+  }
+  // The harness `t` returns the key (it formats no placeholders), so the check
+  // pins WHICH localized key carries the announced state.
+  if (!/trigger\.aria\.teamOff/.test(String(off.trigger.props['aria-label']))) {
+    throw new Error('the trigger did not pick the off-state key: ' + off.trigger.props['aria-label']);
+  }
+  if (off.suffix.props['aria-hidden'] !== 'true') {
+    throw new Error('the visible suffix must be aria-hidden so the state is announced once');
+  }
+
+  // On: same glyph, gradient class, and the announced state flips.
+  const on = triggerFor({ enabled: true, tasks: [] });
+  if (!on.suffix) throw new Error('the suffix disappeared while team mode is on');
+  if (String(on.suffix.props.className).indexOf('dms-labelGrad') === -1) {
+    throw new Error('the suffix did not take the gradient class while team mode is on: ' + on.suffix.props.className);
+  }
+  if (!/trigger\.aria\.teamOn/.test(String(on.trigger.props['aria-label']))) {
+    throw new Error('the trigger did not pick the on-state key: ' + on.trigger.props['aria-label']);
+  }
+
+  // The stylesheet keeps the suffix at the caption metrics, and colours it from
+  // the caption token unless the gradient owns the fill.
+  injectedCss = '';
+  loadModule().apply(makeCtx({}).ctx);
+  const at = injectedCss.indexOf('.dms-teamSuffix{');
+  if (at === -1) throw new Error('css rule missing: .dms-teamSuffix{');
+  const rule = injectedCss.slice(at, injectedCss.indexOf('}', at));
+  // 12px (optically equal to the 13px Latin next to it) plus the -1px baseline
+  // nudge that lands CJK and Latin ink on the same line.
+  if (!/font-size:12px/.test(rule) || !/line-height:16px/.test(rule) || !/top:-1px/.test(rule)) {
+    throw new Error('the suffix must use the 推理 caption metrics (12/16, -1px baseline): ' + rule);
+  }
+  const tone = injectedCss.indexOf('.dms-teamSuffix:not(.dms-labelGrad):not(.dms-labelGradHigh){');
+  if (tone === -1) throw new Error('the suffix has no solid-tone rule, so it would inherit the button colour');
+  const toneRule = injectedCss.slice(tone, injectedCss.indexOf('}', tone));
+  if (!/--dsw-alias-label-caption/.test(toneRule)) {
+    throw new Error('the suffix falls back to the wrong tone: ' + toneRule);
+  }
 });
 
 const seat7 = seatOf(ctx7.registrations);
