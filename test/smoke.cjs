@@ -186,7 +186,7 @@ function loadModule(opts) {
 // extension area at the bottom of the 设置 → 模型 page, where the 可选提供商 panel
 // lives — NOT `settings.models.provider-card`, which is a KEYED cell whose
 // `llm-pi-ai` key `dsh-better-reasoning-effort` already holds in this deployment.
-const SLOT_NAMES = ['conversation.input.model', 'plugins.item', 'settings.models.footer'];
+const SLOT_NAMES = ['conversation.input.model', 'plugins.item', 'plugins.bundle.config', 'settings.models.footer'];
 function makeCtx(opts) {
   const o = opts || {};
   const registrations = [];
@@ -497,7 +497,9 @@ check('apply() registers the plugins card and renders it', () => {
   if (bySlot('settings.models.footer')[0].options.id !== 'dsh-modef-providers') {
     throw new Error('the provider panel id is ' + JSON.stringify(bySlot('settings.models.footer')[0].options.id));
   }
-  if (registrations.length !== 3) throw new Error('expected 3 registrations, got ' + registrations.length);
+  // card (plugins.item, 0.1.7-rc.1) + card (plugins.bundle.config, 0.2.3 bundle page)
+  // + optional-provider panel = 4.
+  if (registrations.length !== 4) throw new Error('expected 4 registrations, got ' + registrations.length);
   const card = cardOf(registrations);
   if (!card) throw new Error('plugins.item card not registered');
   // `plugins.item` is a LIST slot: `id` is our own cell key (it must be our
